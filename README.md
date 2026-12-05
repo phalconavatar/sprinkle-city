@@ -2,7 +2,7 @@
 
 A kid-friendly top-down city game. Drive around town, take on missions (deliveries, taxi rides, rallies, ice cream runs, pet rescue, balloon pops, garden rescue, water fights and hide & seek), collect shiny stars, buy upgrades at the Sprinkle Shop, and stay one step ahead of the very polite Safety Patrol.
 
-**Play it online:** LIVE_LINK
+**Play it online:** https://phalconavatar.github.io/sprinkle-city/
 
 ## Play locally
 
