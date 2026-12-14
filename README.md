@@ -15,7 +15,7 @@ Double-click `index.html`. It runs in any modern browser with no install and no 
 - **Space:** drift (in a car) or use your toy (on foot)
 - **F / click:** use your toy, aimed with the mouse
 - **1–4 / Z:** switch toys
-- **H:** honk
+- **H:** honk (but not too much, or the Safety Patrol will hear about it)
 - **Tab:** switch the mission the arrow points to
 - **X:** quit a mission
 - **P:** pause, **M:** mute
