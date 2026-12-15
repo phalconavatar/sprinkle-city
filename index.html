@@ -273,7 +273,7 @@ addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowd
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
 const touch={on:false,joy:null,jx:0,jy:0,btn:{}};
-const BTNS=()=>PL.car?[{id:'e',x:VW-72,y:VH-160,r:40,label:'IN / OUT'},{id:' ',x:VW-160,y:VH-72,r:36,label:'DRIFT'},{id:'h',x:VW-62,y:VH-62,r:30,label:'HONK'}]
+const BTNS=()=>PL.car?[{id:'e',x:VW-72,y:VH-160,r:40,label:'IN / OUT'},{id:'f',x:VW-170,y:VH-170,r:34,label:'BALLOON'},{id:'c',x:VW-250,y:VH-80,r:30,label:'PEEL'},{id:' ',x:VW-160,y:VH-72,r:36,label:'DRIFT'},{id:'h',x:VW-62,y:VH-62,r:30,label:'HONK'}]
   :[{id:'e',x:VW-72,y:VH-160,r:40,label:'IN / OUT'},{id:'f',x:VW-160,y:VH-72,r:40,label:WEP[PL.wep].verb},{id:'z',x:VW-62,y:VH-62,r:30,label:'SWAP'}];
 cv.addEventListener('touchstart',e=>{e.preventDefault();touch.on=true;initAudio();
   for(const t of e.changedTouches){
@@ -418,7 +418,8 @@ function spawnPatrol(){
   for(let k=0;k<40;k++){const n=[ri(N+1),ri(N+1)],p=nodeP(n),d=hyp(p[0]-PL.x,p[1]-PL.y);
     if(d>650&&d<1300&&spotFree(p[0],p[1],60)){const c=makeCar('patrol',p[0],p[1],Math.atan2(PL.y-p[1],PL.x-p[0]),'patrol');c.pnode=null;cars.push(c);return;}}
 }
-function enterCar(c){c.role='player';PL.car=c;if(S.up.tune){c.max=c.t.max*1.15;c.accMul=1.2;}SFX.door();float(c.x,c.y-24,c.t.name+'!','#fff');if(S.tut===0)S.tut=1;if(c.type==='gold')showMsg('🏆 Golden Zoomer!','The fastest ride in Sprinkle City.',3);}
+function enterCar(c){c.role='player';PL.car=c;if(S.up.tune){c.max=c.t.max*1.15;c.accMul=1.2;}SFX.door();float(c.x,c.y-24,c.t.name+'!','#fff');if(S.tut===0)S.tut=1;if(c.type==='gold')showMsg('🏆 Golden Zoomer!','The fastest ride in Sprinkle City.',3);
+  else if(!S.balHint&&S.tut>=2&&!S.msg){S.balHint=true;showMsg('🎈 Balloons & 🍌 Peels','Every car has them! '+(touch.on?'Tap BALLOON or PEEL.':'F / click lobs a balloon, C drops a peel.'),3.4);}}
 function exitCar(){
   const c=PL.car,s=Math.sin(c.a),co=Math.cos(c.a),off=c.t.h/2+12;
   let cand=[[c.x+s*off,c.y-co*off],[c.x-s*off,c.y+co*off],[c.x-co*(c.t.w/2+12),c.y-s*(c.t.w/2+12)],[c.x+co*(c.t.w/2+12),c.y+s*(c.t.w/2+12)]];
@@ -454,7 +455,9 @@ function playerControl(dt){
 }
 function updateCars(dt){
   for(const c of cars){
-    if(c.role==='ai')aiDrive(c,dt);
+    if(c.spinT>0){c.spinT-=dt;c.a+=c.spinDir*11*dt*Math.min(1,c.spinT*2+.3);const k=Math.exp(-1.6*dt);c.vx*=k;c.vy*=k;c.skid=hyp(c.vx,c.vy)>40;
+      if(c.spinT<=0&&c.role==='ai'){c.wps=[];c.spd=0;}} // AI cars pick a fresh route once they stop spinning
+    else if(c.role==='ai')aiDrive(c,dt);
     else if(c.role==='patrol')patrolDrive(c,dt);
     else if(c.role==='parked'){const k=Math.exp(-2.6*dt);c.vx*=k;c.vy*=k;c.skid=false;if(Math.abs(c.vx)+Math.abs(c.vy)<.5){c.vx=c.vy=0;}}
     if(c.role==='parked'&&c.vx===0&&c.vy===0){c.lastRear=null;continue;}
@@ -859,6 +862,100 @@ function fireWeapon(){
     PL.darts--;PL.cd=.35;projs.push({x:hx,y:hy,vx:ca*620,vy:sa*620,t:.8,kind:'dart'});tone(520,.08,'square',.05,0,240);}
   else if(PL.wep==='bubble'){PL.cd=.5;projs.push({x:hx,y:hy,vx:ca*170,vy:sa*170,t:1.7,kind:'bubble',ph:rr(0,6)});tone(700,.25,'sine',.06,0,1300);}
 }
+// ---------- Water Balloon Launcher: every car has one on the roof ----------
+const BAL_MAX=6,BAL_RANGE=300,BAL_R=42;
+Object.assign(PL,{balloons:BAL_MAX,balT:0,balCd:0});
+const wballs=[];
+const mouseAiming=()=>!touch.on&&S.time-mouse.t<4;
+// where a balloon fired now would aim: the cursor if the mouse is in use, otherwise out ahead of the car
+function carAim(c){
+  if(mouseAiming()){const wx=(mouse.x-VW/2)/cam.z+cam.x,wy=(mouse.y-VH/2)/cam.z+cam.y,dx=wx-c.x,dy=wy-c.y,d=hyp(dx,dy)||1,r=clamp(d,70,BAL_RANGE);return[c.x+dx/d*r,c.y+dy/d*r];}
+  const r=clamp(150+Math.max(0,c.fs||0)*.4,150,BAL_RANGE);return[c.x+Math.cos(c.a)*r,c.y+Math.sin(c.a)*r];
+}
+function fireBalloon(c){
+  if(PL.balloons<=0){PL.balCd=.3;if(S.time>(PL.emptyT||0)){float(c.x,c.y-30,'Out of balloons! They refill over time 🎈','#7bdff2');PL.emptyT=S.time+2;}return;}
+  PL.balloons--;PL.balCd=.55;PL.balT=0;
+  const[tx,ty]=carAim(c),r=hyp(tx-c.x,ty-c.y),aimed=mouseAiming();
+  // keyboard shots keep the car's speed so they land ahead of you; mouse shots land right on the cursor
+  wballs.push({sx:c.x,sy:c.y,tx,ty,ivx:aimed?0:c.vx,ivy:aimed?0:c.vy,t:0,T:.45+r/900,arc:30+r*.25,x:c.x,y:c.y,h:0,col:rpick(BALLOONC)});
+  tone(330,.12,'sine',.09,0,170);noise(.06,.08,900);
+}
+function balloonSplash(x,y){
+  noise(.2,.3,1800);tone(170,.16,'sine',.08,0,90);if(hyp(x-PL.x,y-PL.y)<200)S.shake=Math.max(S.shake,1.5);
+  for(let i=0;i<22;i++){const a=rr(0,6.28),s=rr(60,220);parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,t:rr(.3,.6),life:.6,col:rpick(['#7bdff2','#4cc9f0','#ffffff']),r:rr(2,4),kind:'dot'});}
+  for(let k=0;k<5;k++)puddles.push({x:x+rr(-25,25),y:y+rr(-25,25),r:rr(8,16),a:.55});while(puddles.length>160)puddles.shift();
+  const J=S.job;
+  if(J&&J.kind==='balloons')for(const q of J.balloons)if(!q.got&&hyp(q.x-x,q.y-8-y)<14+BAL_R)popBalloon(q);
+  if(J&&J.kind==='garden')for(const q of J.beds)if(q.w<1&&hyp(q.x-x,q.y-y)<24+BAL_R){q.w=Math.min(1,q.w+.5);
+    if(q.w>=1){SFX.star();burst(q.x,q.y,16,['#ff5d8f','#ffd23f','#c77dff','#fff'],140,.9,3,'star');float(q.x,q.y-24,rpick(['Bloom!','Thank you!','Special delivery!']),'#fff');}}
+  const dir=(ox,oy)=>{const d=hyp(ox-x,oy-y)||1;return[(ox-x)/d,(oy-y)/d];};
+  for(const p of peds)if(hyp(p.x-x,p.y-y)<BAL_R+8){const[ux,uy]=dir(p.x,p.y);pedHit(p,'water',ux,uy);}
+  for(const o of cops)if(hyp(o.x-x,o.y-y)<BAL_R+9)copHit(o,'water');
+  for(const c of cars){if(c===PL.car||hyp(c.x-x,c.y-y)>BAL_R+c.t.w/2)continue;
+    // a splat on the windshield makes a patrol car wobble for a moment
+    if(c.role==='patrol'){if(!(c.stun>0))addHeat(3);c.stun=Math.max(c.stun||0,1.4);if(S.time>(c.sayT||0)){float(c.x,c.y-24,rpick(['Can\'t see!','My windshield!','Wipers! Wipers!','SPLOOSH!']),'#fff');c.sayT=S.time+2;}}
+    else{const[ux,uy]=dir(c.x,c.y);carHitToy(c,'water',ux,uy);}}
+}
+function updateBalloons(dt){
+  updatePeels(dt);
+  PL.balCd-=dt;PL.balT+=dt;
+  if(PL.balloons<BAL_MAX&&PL.balT>2.5){PL.balT=0;PL.balloons++;}
+  if(PL.car&&PL.balloons<BAL_MAX&&(nearWater(PL.x,PL.y)||WASH.some(w=>inWash(w,PL.x,PL.y)))){PL.balloons=BAL_MAX;float(PL.x,PL.y-30,'Balloons refilled! 🎈','#7bdff2');}
+  if(PL.car&&(keys.f||keys.mouse)&&PL.balCd<=0&&!(S.timeoutT>0)&&!S.shop)fireBalloon(PL.car);
+  for(let i=wballs.length-1;i>=0;i--){const b=wballs[i];b.t+=dt;const u=Math.min(1,b.t/b.T);
+    b.x=lerp(b.sx,b.tx,u)+b.ivx*b.t;b.y=lerp(b.sy,b.ty,u)+b.ivy*b.t;b.h=Math.sin(u*Math.PI)*b.arc;
+    if(u>=1){wballs.splice(i,1);balloonSplash(b.x,b.y);}}
+}
+// ---------- banana peels: drop one behind the car, anyone who drives over it spins out ----------
+const PEEL_MAX=4;
+Object.assign(PL,{peels:PEEL_MAX,peelT:0});
+const peels=[];
+function dropPeel(c){
+  if(PL.peels<=0){if(S.time>(PL.emptyT||0)){float(c.x,c.y-30,'No peels left! More soon 🍌','#ffe066');PL.emptyT=S.time+2;}return;}
+  PL.peels--;PL.peelT=0;
+  const bx=c.x-Math.cos(c.a)*(c.t.w/2+14),by=c.y-Math.sin(c.a)*(c.t.w/2+14);
+  peels.push({x:bx,y:by,a:rr(0,6.28),age:0,owner:c});if(peels.length>14)peels.shift();
+  tone(520,.08,'sine',.07,0,300);
+}
+function spinOut(c){
+  if(c.spinT>0)return;
+  c.spinT=1;c.spinDir=Math.random()<.5?1:-1;SFX.boing();burst(c.x,c.y,8,['#ffe066','#fff'],120,.6,3,'star');
+  if(c.role==='player'){S.shake=Math.max(S.shake,3);float(c.x,c.y-28,rpick(['Wheeeee!','Whoopsie!','Banana!']),'#ffe066');return;}
+  if(c.role==='patrol'){c.stun=Math.max(c.stun||0,2);addHeat(4);}
+  else addHeat(6);
+  float(c.x,c.y-24,rpick(['Whoaaa!','Banana?!','Wheee!','Who left that there?!','Slippy!']),'#fff');
+}
+function updatePeels(dt){
+  PL.peelT+=dt;if(PL.peels<PEEL_MAX&&PL.peelT>4){PL.peelT=0;PL.peels++;}
+  if(PL.car&&pressed.c&&!(S.timeoutT>0)&&!S.shop)dropPeel(PL.car);
+  for(let i=peels.length-1;i>=0;i--){const k=peels[i];k.age+=dt;if(k.age>40){peels.splice(i,1);continue;}
+    for(const c of cars){if(c.role==='parked'||c.spinT>0)continue;
+      if(c===k.owner&&k.age<1.2)continue; // give your own car a moment to drive away from it
+      if(hyp(c.vx,c.vy)<30)continue;
+      if(circlesOf(c).some(q=>hyp(q[0]-k.x,q[1]-k.y)<c.t.h/2+5)){spinOut(c);peels.splice(i,1);break;}}}
+}
+function drawPeels(){
+  const g=ctx;
+  for(const k of peels){if(!visible(k.x,k.y))continue;g.save();g.translate(k.x,k.y);g.rotate(k.a);g.globalAlpha=Math.min(1,(40-k.age)/3);
+    g.fillStyle='rgba(0,0,0,.18)';ell(g,2,3,9,5);g.fill();
+    g.fillStyle='#ffd23f';g.strokeStyle='#c9a000';g.lineWidth=1.2;
+    for(const r of[0,2.1,4.2]){g.save();g.rotate(r);g.beginPath();g.ellipse(6,0,6.5,3,0,0,Math.PI*2);g.fill();g.stroke();g.restore();}
+    g.fillStyle='#fff3b0';circ(g,0,0,3.2);g.fill();g.fillStyle='#6b4226';circ(g,0,0,1.4);g.fill();
+    g.restore();}
+}
+function drawBalloonShadows(){
+  const g=ctx;
+  for(const b of wballs){if(!visible(b.x,b.y))continue;const s=1-b.h/(b.arc+40);g.fillStyle='rgba(0,0,0,'+(.12+.15*s)+')';ell(g,b.x,b.y,7*s+3,4*s+2);g.fill();}
+  // landing marker while aiming with the mouse
+  if(PL.car&&mouseAiming()&&!(S.timeoutT>0)){const[tx,ty]=carAim(PL.car);g.strokeStyle='rgba(255,255,255,'+(PL.balloons>0?.7:.25)+')';g.lineWidth=2;g.setLineDash([5,5]);circ(g,tx,ty,BAL_R*.6);g.stroke();g.setLineDash([]);}
+}
+function drawBalloonsAir(){
+  const g=ctx;
+  for(const b of wballs){if(!visible(b.x,b.y))continue;const y=b.y-b.h,sc=1+b.h/120,wob=Math.sin(b.t*18)*.12;
+    g.save();g.translate(b.x,y);g.scale(sc*(1+wob),sc*(1-wob));
+    g.fillStyle=b.col;circ(g,0,0,6);g.fill();g.fillStyle='#2b2d42';g.beginPath();g.moveTo(-1.5,6);g.lineTo(1.5,6);g.lineTo(0,8.5);g.fill();
+    g.fillStyle='rgba(255,255,255,.7)';circ(g,-2,-2,1.8);g.fill();g.restore();}
+}
 function updateWeapons(dt){
   PL.water=Math.min(waterMax(),PL.water+3*dt);PL.dartT+=dt;if(PL.dartT>4){PL.dartT=0;if(PL.darts<dartMax())PL.darts++;}
   if(!PL.car&&PL.water<waterMax()&&nearWater(PL.x,PL.y)){PL.water=Math.min(waterMax(),PL.water+60*dt);if(S.time>(PL.refT||0)){float(PL.x,PL.y-24,'Refilling 💧','#7bdff2');PL.refT=S.time+1.5;}}
@@ -879,7 +976,7 @@ function updateWeapons(dt){
   PL.cd-=dt;if(PL.swing>0)PL.swing-=dt;
   const fire=keys.f||keys.mouse||(!PL.car&&keys[' ']);
   if(fire&&!PL.car&&PL.cd<=0&&!(S.timeoutT>0))fireWeapon();
-  else if(PL.car&&pressed.f)float(PL.x,PL.y-30,'Hop out to play with toys!','#fff');
+  updateBalloons(dt);
   for(let i=projs.length-1;i>=0;i--){const p=projs[i];p.t-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;
     if(p.kind==='ewater'){let end=p.t<=0||pointBlocked(p.x,p.y,2);
       if(!end&&!PL.car&&hyp(p.x-PL.x,p.y-PL.y)<11){end=true;if(S.job&&S.job.kind==='waterfight'){S.job.wet=Math.min(1,S.job.wet+.05);if(Math.random()<.3)noise(.04,.06,2000);}}
@@ -932,7 +1029,7 @@ function drawToyBar(x0,y0){
       if(lab)txt(lab,x+sw-5,y0+13,9,'#4a4c63','right');}
     else txt(k==='bubble'?'🛍️':'?',x+sw/2,y0+33,k==='bubble'?14:18,'#b8bacb','center');
     ctx.globalAlpha=1;});
-  const w=WEP[PL.wep];otxt(PL.car?'Toys work on foot':w.name+(touch.on?'':' · F / click'),x0+(N4*sw+(N4-1)*gap)/2,y0+68,11,'#fff','center');
+  const w=WEP[PL.wep];otxt(PL.car?'🎈 '+PL.balloons+'/'+BAL_MAX+(touch.on?'':' F')+'   🍌 '+PL.peels+'/'+PEEL_MAX+(touch.on?'':' C'):w.name+(touch.on?'':' · F / click'),x0+(N4*sw+(N4-1)*gap)/2,y0+68,11,'#fff','center');
 }
 // ================= Sprinkle Shop =================
 const CAPS=['#ff7f11','#ef476f','#3a86ff','#06d6a0','#c77dff','#ffd23f','#2b2d42','#ff8fab'];
@@ -1222,7 +1319,7 @@ function render(){
   for(const B of vis)drawBlockGround(B);
   for(const B of vis)for(const b of B.bld)drawBuildingShadow(b);
   ctx.lineCap='round';for(const s of skids){if(!visible(s[0],s[1]))continue;ctx.strokeStyle='rgba(30,30,40,'+(s[4]*.35)+')';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(s[0],s[1]);ctx.lineTo(s[2],s[3]);ctx.stroke();}ctx.lineCap='butt';
-  if(play){drawToysWorld();drawShopsWorld();}
+  if(play){drawToysWorld();drawPeels();drawBalloonShadows();drawShopsWorld();}
   if(play){for(const b of booths)if(visible(b.x,b.y))drawBooth(b);
     if(S.job)drawJobWorld(S.job);}
   for(const s of stars)if(!s.got&&visible(s.x,s.y)){const bob=Math.sin(S.time*3+s.x)*3;ctx.fillStyle='rgba(255,224,102,.3)';circ(ctx,s.x,s.y+bob,16+Math.sin(S.time*5)*3);ctx.fill();ctx.fillStyle='#ffe066';starPath(ctx,s.x,s.y+bob,11,5,S.time*1.5);ctx.fill();ctx.strokeStyle='#e0a800';ctx.lineWidth=1.5;ctx.stroke();}
@@ -1237,6 +1334,7 @@ function render(){
   if(play&&!PL.car){drawPerson(PL.x,PL.y,PL.aim,PL.walk,'#f1c27d','#06d6a0','#3b2a1a',CAPS[S.capI],false,true);drawPlayerToy();}
   for(const B of vis){for(const b of B.bld)drawBuilding(b);if(B.donut)drawDonut(B.donut);}
   for(const B of vis)for(const t of B.trees)drawTree(t);
+  if(play)drawBalloonsAir();
   for(const w of WASH){if(!visible(w.x,w.y,140))continue;ctx.save();ctx.translate(w.x,w.y);if(w.vert)ctx.rotate(Math.PI/2);
     ctx.fillStyle='rgba(0,0,0,.18)';rrect(ctx,-22+6,-82+8,44,164,12);ctx.fill();
     ctx.globalAlpha=.85;const gr=ctx.createLinearGradient(0,-80,0,80);gr.addColorStop(0,'#ff8fab');gr.addColorStop(.5,'#c77dff');gr.addColorStop(1,'#7bdff2');ctx.fillStyle=gr;rrect(ctx,-22,-82,44,164,12);ctx.fill();ctx.globalAlpha=1;
